@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小红书帖子与话术管理面板</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1f2329;
+      --muted: #646a73;
+      --border: #e5e6eb;
+      --primary: #ff2442;
+      --primary-hover: #e01e38;
+      --green: #00b42a;
+      --gray-btn: #f2f3f5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 22px; margin: 0; }
+    .stats { display: flex; gap: 10px; font-size: 13px; color: var(--muted); }
+    .badge {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .tabs { display: flex; gap: 8px; }
+    .tab {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      cursor: pointer;
+      font-size: 14px;
+      color: var(--text);
+    }
+    .tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .card.done { opacity: 0.65; }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0 0 4px 0;
+    }
+    .meta {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .status-pill {
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .status-pending { background: #fff3e8; color: #ff7d00; }
+    .status-done { background: #e8ffea; color: #00b42a; }
+    .status-ignored { background: #f2f3f5; color: #86909c; }
+    textarea {
+      width: 100%;
+      min-height: 68px;
+      margin: 10px 0;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      line-height: 1.5;
+      resize: vertical;
+      font-family: inherit;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button, a.btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--gray-btn);
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button:hover, a.btn:hover { filter: brightness(0.96); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-green { background: var(--green); color: #fff; border-color: var(--green); }
+    .empty {
+      text-align: center;
+      padding: 48px 16px;
+      color: var(--muted);
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+    }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #1f2329;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>小红书帖子与话术管理</h1>
+      <div class="stats" id="stats"></div>
+    </header>
+
+    <div class="toolbar">
+      <div class="tabs">
+        <button class="tab active" data-filter="pending">待处理</button>
+        <button class="tab" data-filter="done">已发布</button>
+        <button class="tab" data-filter="ignored">已跳过</button>
+        <button class="tab" data-filter="all">全部</button>
+      </div>
+      <button onclick="loadNotes()">刷新数据</button>
+    </div>
+
+    <div id="list"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let allNotes = [];
+    let currentFilter = 'pending';
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    async function loadNotes() {
+      const res = await fetch('/api/notes');
+      allNotes = await res.json();
+      render();
+    }
+
+    async function updateNote(id, payload, msg) {
+      const res = await fetch('/api/notes/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...payload })
+      });
+      if (res.ok) {
+        await loadNotes();
+        if (msg) showToast(msg);
+      }
+    }
+
+    async function copyText(text) {
+      await navigator.clipboard.writeText(text);
+      showToast('话术已复制');
+    }
+
+    function render() {
+      const counts = { pending: 0, done: 0, ignored: 0 };
+      allNotes.forEach(n => { counts[n.status] = (counts[n.status] || 0) + 1; });
+      document.getElementById('stats').innerHTML = `
+        <span class="badge">待处理：${counts.pending}</span>
+        <span class="badge">已发布：${counts.done}</span>
+        <span class="badge">已跳过：${counts.ignored}</span>
+      `;
+
+      const filtered = allNotes.filter(n => currentFilter === 'all' || n.status === currentFilter);
+      const list = document.getElementById('list');
+      if (!filtered.length) {
+        list.innerHTML = '<div class="empty">当前分类下暂无帖子</div>';
+        return;
+      }
+
+      const statusLabel = { pending: '待处理', done: '已发布', ignored: '已跳过' };
+      list.innerHTML = filtered.map(n => `
+        <div class="card ${n.status}">
+          <div class="card-top">
+            <div>
+              <div class="title">${escapeHtml(n.title || '(无标题)')}</div>
+              <div class="meta">
+                <span>作者：${escapeHtml(n.author || '-')}</span>
+                <span>点赞：${escapeHtml(n.likes || '-')}</span>
+                <span>ID：${escapeHtml(n.id)}</span>
+              </div>
+            </div>
+            <span class="status-pill status-${n.status}">${statusLabel[n.status] || n.status}</span>
+          </div>
+          <textarea id="reply-${n.id}" onblur="saveReply('${n.id}')">${escapeHtml(n.reply || '')}</textarea>
+          <div class="actions">
+            <a class="btn btn-primary" href="${escapeHtml(n.url)}" target="_blank" rel="noopener">打开帖子</a>
+            <button onclick="copyReply('${n.id}')">复制话术</button>
+            ${n.status !== 'done' ? `<button class="btn-green" onclick="updateNote('${n.id}', { status: 'done' }, '已标记为已发布')">标记已发布</button>` : ''}
+            ${n.status !== 'ignored' ? `<button onclick="updateNote('${n.id}', { status: 'ignored' }, '已跳过，下次不再拉取')">跳过</button>` : ''}
+            ${n.status !== 'pending' ? `<button onclick="updateNote('${n.id}', { status: 'pending' }, '已恢复为待处理')">恢复待处理</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function copyReply(id) {
+      const text = document.getElementById('reply-' + id).value;
+      copyText(text);
+    }
+
+    function saveReply(id) {
+      const text = document.getElementById('reply-' + id).value;
+      const orig = allNotes.find(n => n.id === id);
+      if (orig && orig.reply !== text) {
+        updateNote(id, { reply: text }, '话术已保存');
+      }
+    }
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        render();
+      });
+    });
+
+    loadNotes();
+  </script>
+</body>
+</html>
